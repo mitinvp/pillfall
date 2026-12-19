@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Pillfall</title>
+<meta name="theme-color" content="#14122b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pillfall">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&family=Unbounded:wght@600;800&display=swap">
+<style>
+:root{--glass:rgba(255,255,255,.07);--b:rgba(255,255,255,.14);--t:#eef1ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+html,body{height:100%;margin:0;overscroll-behavior:none;color:var(--t);font:600 15px 'Nunito',system-ui,sans-serif;
+background:radial-gradient(1000px 600px at 15% -10%,#2b2060,transparent),radial-gradient(900px 600px at 100% 100%,#0c4468,transparent),#0b1020}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:760px;margin:auto;padding:max(env(safe-area-inset-top),8px) 12px max(env(safe-area-inset-bottom),8px)}
+.hud{display:flex;gap:8px;width:100%}
+.hud>div{flex:1;min-width:0;background:var(--glass);border:1px solid var(--b);border-radius:16px;padding:7px 6px;text-align:center;font-size:12px;backdrop-filter:blur(10px)}
+.hud b{display:block;margin-top:2px;font:800 17px 'Unbounded',sans-serif}
+#nx{display:flex;justify-content:center;margin-top:7px}#nx i{width:20px;height:20px}#n0{border-radius:10px 0 0 10px}#n1{border-radius:0 10px 10px 0}
+#boards,#boards *{touch-action:none}
+#boards{flex:1;min-height:0;width:100%;display:flex;gap:14px;justify-content:center;align-items:center}
+canvas{border-radius:20px;border:1px solid var(--b);box-shadow:0 14px 50px #000a,0 0 40px rgba(90,110,255,.2)}
+#me{height:100%}
+#opps{height:100%;display:flex;flex-direction:column;justify-content:center;gap:10px}#opps:empty{display:none}
+#ov{position:fixed;inset:0;display:flex;background:#050814d9;backdrop-filter:blur(10px);z-index:5;overflow:auto}
+.card{width:min(92vw,380px);background:var(--glass);border:1px solid var(--b);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;text-align:center;margin:auto}
+h1{margin:0;font:800 34px 'Unbounded',sans-serif;letter-spacing:1px;background:linear-gradient(90deg,#ff4d6d,#ffd23f,#3a86ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px #7a6bff88)}
+.btn{padding:14px;border-radius:16px;border:0;font:inherit;font-weight:800;color:#fff;background:linear-gradient(135deg,#7a5cff,#3a86ff);box-shadow:0 6px 24px #3a86ff55;cursor:pointer}
+.btn.g{background:var(--glass);border:1px solid var(--b);box-shadow:none}
+.btn:active{transform:scale(.97)}
+.row{display:flex;gap:8px;align-items:center;justify-content:center}.row .btn{padding:10px 16px}.row>.btn.w{flex:1}
+.card b{color:#ffd23f}
+input{flex:1;min-width:0;padding:13px;border-radius:16px;border:1px solid var(--b);background:rgba(0,0,0,.3);color:var(--t);font:800 16px 'Unbounded',sans-serif;text-align:center;text-transform:uppercase;user-select:text;outline:0}
+small{opacity:.7;font-size:12px;line-height:1.5}
+</style></head><body>
+<div id="app">
+ <div class="hud"><div>Рахунок<b id="sc">0</b></div><div>Рівень<b id="lv">1</b></div><div>Віруси<b id="vi">0</b></div><div>Далі<span id="nx"><i id="n0"></i><i id="n1"></i></span></div></div>
+ <div id="boards"><canvas id="me" width="320" height="640"></canvas><div id="opps"></div></div>
+</div>
+<div id="ov"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const W=8,H=16,COL=['#ff4d6d','#ffd23f','#3a86ff'],$=id=>document.getElementById(id);
+const DN=['Легко','Звичайно','Складно'],FS=[1.3,1,.75],BT=[320,170,80],ER=[.35,.12,0];
+let bs=[],me,mode='',L=+localStorage.pf||1,D=+localStorage.pd||1,P=2,ended=0,peer,conn,isHost,again,last=0,sT=0,mute=localStorage.pm=='1',AC,mt,mi=0;
+const rng=s=>{let a=s>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const send=m=>{try{conn&&conn.open&&conn.send(m)}catch(e){}},ns=()=>Date.now()&0x7fffffff;
+const show=h=>{$('ov').innerHTML=`<div class=card>${h}</div>`;$('ov').style.display='flex'},hide=()=>$('ov').style.display='none';
+const cells=p=>{const{x,y,o,a,b}=p;return[[[x,y,a,1],[x+1,y,b,2]],[[x,y,a,3],[x,y-1,b,4]],[[x+1,y,a,2],[x,y,b,1]],[[x,y-1,a,4],[x,y,b,3]]][o]};
+
+// ---- звук і музика (WebAudio, без файлів)
+function beep(f,d=.08,t='square',v=.05,s=0){if(mute)return;AC=AC||new AudioContext();AC.state=='suspended'&&AC.resume();const o=AC.createOscillator(),a=AC.createGain(),n=AC.currentTime+s;o.type=t;o.frequency.value=f;a.gain.setValueAtTime(v,n);a.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(a);a.connect(AC.destination);o.start(n);o.stop(n+d)}
+const SFX={m:[[330,.04]],o:[[520,.05]],k:[[140,.1,'sawtooth']],g:[[110,.15,'sawtooth']],c:[[520,.09],[660,.09,'square',.09],[784,.12,'square',.18]],
+ w:[[523,.15],[659,.15,'square',.15],[784,.15,'square',.3],[1047,.3,'square',.45]],l:[[300,.2,'sawtooth'],[220,.2,'sawtooth',.2],[160,.4,'sawtooth',.4]]};
+const sfx=n=>SFX[n].forEach(([f,d,t,s])=>beep(f,d,t,.05,s));
+const NOTES=[0,4,7,12,7,4,0,4,2,5,9,14,9,5,2,5,4,7,11,16,11,7,4,7,0,3,7,12,7,3,0,3];
+function music(on){clearInterval(mt);if(on)mt=setInterval(()=>{beep(220*2**(NOTES[mi%32]/12),.18,'triangle',.035);if(mi%8==0)beep(110*2**([0,2,4,0][mi>>3&3]/12),.7,'sine',.06);mi++},200)}
+
+// ---- одна дошка (гравець, ШІ)
+class B{
+ constructor(seed,lvl,k,cv){Object.assign(this,{k,cv,ctx:cv.getContext('2d'),s:cv.width/W,g:Array(W*H).fill(null),pid:0,score:0,mk:[],gr:0,inc:0,t:0,f:0,bt:0,alive:1,fs:Math.max(150,650-lvl*30)*FS[D],vr:rng(seed),pr:rng(seed^0x9e3779b9)});
+  for(let j=0,n=Math.min(4+lvl*4,64);j<n;j++){let i,t=0;for(;;){do i=(6+(this.vr()*10|0))*W+(this.vr()*W|0);while(this.g[i]);this.g[i]={c:this.vr()*3|0,v:1};if(!this.bad(i)||++t>8)break;this.g[i]=null}}
+  this.nx=[this.pr()*3|0,this.pr()*3|0];this.spawn()}
+ same(i,dx,dy){const g=this.g;let x=i%W,y=i/W|0,k=0;const c=g[i].c;for(;;){x+=dx;y+=dy;const j=y*W+x;if(x<0||x>=W||y<0||y>=H||!g[j]||g[j].c!=c)return k;k++}}
+ bad(i){return this.same(i,1,0)+this.same(i,-1,0)>=3||this.same(i,0,1)+this.same(i,0,-1)>=3}
+ ok(p){return cells(p).every(([x,y])=>x>=0&&x<W&&y>=0&&y<H&&!this.g[y*W+x])}
+ dir(i){const g=this.g,c=g[i];if(!c||c.v||!c.p)return 0;const x=i%W,s=j=>g[j]&&g[j].p==c.p;if(x<W-1&&s(i+1))return 1;if(x>0&&s(i-1))return 2;if(i>=W&&s(i-W))return 3;if(i+W<W*H&&s(i+W))return 4;return 0}
+ spawn(){const n=this.nx;this.pill={x:3,y:1,o:0,a:n[0],b:n[1]};this.nx=[this.pr()*3|0,this.pr()*3|0];if(!this.ok(this.pill))return bd(this);this.st='play';this.f=0}
+ mv(dx,dy){const q={...this.pill,x:this.pill.x+dx,y:this.pill.y+dy};if(this.ok(q)){this.pill=q;return 1}}
+ rot(){for(const k of[0,-1,1]){const q={...this.pill,o:(this.pill.o+1)%4,x:this.pill.x+k};if(this.ok(q)){this.pill=q;return 1}}}
+ lock(){const p=++this.pid;cells(this.pill).forEach(([x,y,c])=>this.g[y*W+x]={c,p});this.pill=null;this.st='res';this.gr=0;this.t=0;this.k=='me'&&sfx('k')}
+ act(a){if(this.st!='play')return;const m=this.k=='me';if(a=='l')this.mv(-1,0)&&m&&sfx('m');if(a=='r')this.mv(1,0)&&m&&sfx('m');if(a=='o')this.rot()&&m&&sfx('o');
+  if(a=='d'){if(this.mv(0,1))this.f=0;else this.lock()}if(a=='h'){while(this.mv(0,1));this.lock()}}
+ gravity(){const g=this.g;let m=false;for(let y=H-2;y>=0;y--)for(let x=0;x<W;x++){const i=y*W+x,c=g[i];if(!c||c.v)continue;const d=this.dir(i),b=i+W;
+  if(d==0&&!g[b]){g[b]=c;g[i]=null;m=true}
+  else if(d==1&&!g[b]&&!g[b+1]){g[b]=c;g[b+1]=g[i+1];g[i]=g[i+1]=null;m=true}
+  else if(d==3&&!g[b]){g[b]=c;g[i]=g[i-W];g[i-W]=null;m=true}}return m}
+ matches(){const g=this.g,set=new Set();let n=0;
+  const run=a=>{let s=0;for(let k=1;k<=a.length;k++){if(k<a.length&&g[a[s]]&&g[a[k]]&&g[a[k]].c==g[a[s]].c)continue;if(g[a[s]]&&k-s>=4){n++;for(let j=s;j<k;j++)set.add(a[j])}s=k}};
+  for(let y=0;y<H;y++)run([...Array(W)].map((_,x)=>y*W+x));for(let x=0;x<W;x++)run([...Array(H)].map((_,y)=>y*W+x));return{idx:[...set],n}}
+ res(){const g=this.g;
+  if(this.mk.length){this.mk.forEach(i=>g[i]=null);this.mk=[];return}
+  if(this.gravity())return;
+  const m=this.matches();
+  if(m.idx.length){m.idx.forEach(i=>{this.score+=g[i].v?100:10;g[i].x=1});this.mk=m.idx;this.gr+=m.n;if(this.k=='me'){sfx('c');navigator.vibrate&&navigator.vibrate(15)}return}
+  if(this.gr>1&&this.out)this.out(this.gr-1);this.gr=0;
+  if(!g.some(c=>c&&c.v))return bw(this);
+  if(this.inc){for(let j=0;j<this.inc;j++){const x=Math.random()*W|0;if(g[x])return bd(this);g[x]={c:Math.random()*3|0,p:0}}this.inc=0;return}
+  this.spawn()}
+ plan(){const g=this.g,c=[];for(let o=0;o<4;o++)for(let x=-1;x<W;x++){const q={...this.pill,o,x,y:1};if(!this.ok(q))continue;while(this.ok({...q,y:q.y+1}))q.y++;
+  const cs=cells(q),is=cs.map(([x,y])=>y*W+x);cs.forEach(([x,y,col],j)=>g[is[j]]={c:col,p:-1});
+  const m=this.matches();let s=m.idx.reduce((a,i)=>a+(g[i].v?30:10),0)+Math.max(...cs.map(a=>a[1]))*1.5;
+  is.forEach(i=>s+=4*(this.same(i,1,0)+this.same(i,-1,0)+this.same(i,0,1)+this.same(i,0,-1)));
+  is.forEach(i=>g[i]=null);c.push({o,x,s})}
+  c.sort((a,b)=>b.s-a.s);return c.length?c[Math.random()<ER[D]?Math.random()*Math.min(4,c.length)|0:0]:{o:0,x:3}}
+ ai(){const p=this.pill;if(!this.tg||this.tg.id!=this.pid){this.tg=this.plan();this.tg.id=this.pid}const t=this.tg;
+  this.act(p.o!=t.o?'o':p.x<t.x?'r':p.x>t.x?'l':D?'h':'d')}
+ step(dt){if(!this.alive)return;
+  if(this.st=='play'){this.f+=dt;if(this.f>this.fs){this.f=0;this.act('d')}if(this.k=='bot'&&this.st=='play'&&(this.bt+=dt)>BT[D]){this.bt=0;this.ai()}}
+  else if(this.st=='res'){this.t+=dt;if(this.t>110){this.t=0;this.res()}}}
+ draw(){const{ctx,s}=this;bg(ctx,this.cv.width,this.cv.height,s);this.g.forEach((c,i)=>c&&cell(ctx,i%W,i/W|0,c,this.dir(i),s));
+  if(this.pill&&this.st=='play')cells(this.pill).forEach(([x,y,c,d])=>cell(ctx,x,y,{c},d,s))}
+ ser(){const a=this.g.map(c=>c?(c.v?3:0)+c.c:'.');if(this.pill&&this.st=='play')cells(this.pill).forEach(([x,y,c])=>a[y*W+x]=c);return a.join('')}
+}
+const mkNet=cv=>({k:'net',cv,alive:1,d:'',inc:0,step(){},draw(){const c=cv.getContext('2d');bg(c,160,320,20);[...this.d].forEach((ch,i)=>ch!='.'&&cell(c,i%W,i/W|0,{c:ch%3,v:ch>2},0,20))}});
+const COLL=['#ff9bb8','#fff39a','#9fd2ff'],COLD=['#b50f3a','#c98a00','#1650c4'],TW=Math.PI*2;
+const nxs=c=>'background:linear-gradient(160deg,rgba(255,255,255,.6),transparent 55%),'+COL[c]+';box-shadow:0 0 12px '+COL[c];
+function bg(c,w,h,s){const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#171d45');g.addColorStop(1,'#0c1029');c.fillStyle=g;c.fillRect(0,0,w,h);
+ c.strokeStyle='rgba(255,255,255,.045)';c.lineWidth=1;c.beginPath();for(let x=s;x<w;x+=s){c.moveTo(x+.5,0);c.lineTo(x+.5,h)}for(let y=s;y<h;y+=s){c.moveTo(0,y+.5);c.lineTo(w,y+.5)}c.stroke()}
+function cell(ctx,x,y,o,d,s=40){const cx=x*s+s/2,cy=y*s+s/2,col=o.x?'#fff':COL[o.c],lt=o.x?'#fff':COLL[o.c],dk=o.x?'#bcd':COLD[o.c];
+ ctx.save();ctx.shadowColor=col;ctx.shadowBlur=s*.45;
+ if(o.v){const t=performance.now()/350+x*1.7+y*2.3,r=s*.28;ctx.shadowBlur=s*.35;ctx.fillStyle=col;ctx.beginPath();ctx.arc(cx,cy,r,0,TW);ctx.fill();ctx.shadowBlur=0;
+  ctx.strokeStyle=dk;ctx.fillStyle=lt;ctx.lineWidth=s*.07;ctx.lineCap='round';
+  for(let k=0;k<8;k++){const a=k*TW/8+t*.15,l=s*(.39+Math.sin(t*2+k)*.02),ca=Math.cos(a),sa=Math.sin(a);ctx.beginPath();ctx.moveTo(cx+ca*r,cy+sa*r);ctx.lineTo(cx+ca*l,cy+sa*l);ctx.stroke();ctx.beginPath();ctx.arc(cx+ca*l,cy+sa*l,s*.05,0,TW);ctx.fill()}
+  const g=ctx.createRadialGradient(cx-r*.35,cy-r*.4,r*.1,cx,cy,r*1.1);g.addColorStop(0,lt);g.addColorStop(.55,col);g.addColorStop(1,dk);ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r,0,TW);ctx.fill();
+  const ex=r*.4,ey=cy-r*.18,er=r*.3,px=Math.sin(t*.7)*r*.05;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx-ex,ey,er,0,TW);ctx.arc(cx+ex,ey,er,0,TW);ctx.fill();
+  ctx.fillStyle='#1a1030';ctx.beginPath();ctx.arc(cx-ex+px,ey+r*.05,er*.52,0,TW);ctx.arc(cx+ex+px,ey+r*.05,er*.52,0,TW);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx-ex+px+er*.18,ey-er*.12,er*.17,0,TW);ctx.arc(cx+ex+px+er*.18,ey-er*.12,er*.17,0,TW);ctx.fill();
+  if(o.c==0){ctx.strokeStyle='#1a1030';ctx.lineWidth=s*.045;ctx.beginPath();ctx.moveTo(cx-r*.72,cy-r*.62);ctx.lineTo(cx-r*.12,cy-r*.4);ctx.moveTo(cx+r*.72,cy-r*.62);ctx.lineTo(cx+r*.12,cy-r*.4);ctx.stroke()}
+  ctx.fillStyle='#2a0a1e';ctx.beginPath();ctx.ellipse(cx,cy+r*.3,r*.42,r*.3,0,0,Math.PI);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(cx-r*.3,cy+r*.3,r*.6,r*.1)}
+ else{const p=s*.07,r=s*.38,R=[[r,r,r,r],[r,0,0,r],[0,r,r,0],[0,0,r,r],[r,r,0,0]][d],
+  x0=x*s+(d==2?0:p),y0=y*s+(d==3?0:p),w=s-(d==1||d==2?p:2*p),h=s-(d==3||d==4?p:2*p);
+  const g=ctx.createLinearGradient(0,y0,0,y0+h);g.addColorStop(0,lt);g.addColorStop(.35,col);g.addColorStop(1,dk);
+  ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x0,y0,w,h,R);ctx.fill();ctx.shadowBlur=0;
+  ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=Math.max(1,s/28);ctx.stroke();
+  let gx,gy,gw,gh;
+  if(d==1){gx=x0+w*.22;gy=y0+h*.13;gw=w*.78;gh=h*.17}else if(d==2){gx=x0;gy=y0+h*.13;gw=w*.78;gh=h*.17}
+  else if(d==3){gx=x0+w*.14;gy=y0;gw=w*.17;gh=h*.78}else if(d==4){gx=x0+w*.14;gy=y0+h*.22;gw=w*.17;gh=h*.78}
+  else{gx=x0+w*.18;gy=y0+h*.14;gw=w*.5;gh=h*.17}
+  const q=Math.min(gw,gh)/2;ctx.fillStyle='rgba(255,255,255,.45)';ctx.beginPath();ctx.roundRect(gx,gy,gw,gh,[[q,q,q,q],[q,0,0,q],[0,q,q,0],[0,0,q,q],[q,q,0,0]][d]);ctx.fill()}
+ ctx.restore()}
+
+// ---- хід гри
+function begin(seed,lvl,m,np=1){mode=m;L=lvl;ended=0;const o=$('opps');o.innerHTML='';me=new B(seed,lvl,'me',$('me'));$('me').style.opacity=1;bs=[me];
+ const n=m=='vs'?1:m=='bot'?np-1:0;
+ for(let i=0;i<n;i++){const cv=document.createElement('canvas');cv.width=160;cv.height=320;cv.style.height=[0,50,38,30][n]+'%';o.append(cv);bs.push(m=='vs'?mkNet(cv):new B(seed,lvl,'bot',cv))}
+ bs.forEach(b=>b.out=k=>{const t=bs.filter(x=>x!=b&&x.alive);if(!t.length)return;const x=t[Math.random()*t.length|0];x.k=='net'?send({t:'g',n:k}):x.inc+=k});
+ hide();music(1)}
+function rec(){const r=JSON.parse(localStorage.pr||'[]'),best=me.score>0&&(!r.length||me.score>r[0].s);r.push({s:me.score,l:L,d:new Date().toLocaleDateString('uk')});r.sort((a,b)=>b.s-a.s);localStorage.pr=JSON.stringify(r.slice(0,10));return best}
+function done(w,sub){ended=1;sfx(w?'w':'l');music(0);
+ if(mode=='solo'){const r=rec()?'Новий рекорд! 🏅':sub,n=Math.min(20,L+1);w?fin('Рівень пройдено! ✨',r,'Рівень '+n,()=>begin(ns(),n,'solo')):fin('Пляшка заповнилась 💀',r,'Ще раз',()=>begin(ns(),L,'solo'))}
+ else if(mode=='vs')fin(w?'Перемога! 🏆':'Поразка',sub,isHost&&'Реванш',startVs);
+ else fin(w?'Перемога! 🏆':'Поразка',sub,'Ще раз',()=>begin(ns(),L,'bot',P))}
+function bw(b){if(ended)return;if(mode=='vs'&&b==me)send({t:'w'});done(b==me,b==me?'Усі віруси знищено':'Суперник був швидшим')}
+function bd(b){b.alive=0;b.st='dead';b.cv.style.opacity=.4;if(ended)return;if(b==me){mode=='vs'&&send({t:'l'});done(0,'Пляшка заповнилась')}else if(bs.filter(x=>x.alive).length<2)done(1,'Усі суперники програли')}
+function fin(t,s,b,f){again=f;show(`<h1 style="font-size:24px;line-height:1.3">${t}</h1><div>${s}</div><div>Рахунок: ${me.score}</div>${b?`<button class=btn onclick=again()>${b}</button>`:'<small>Чекаємо, поки хост почне реванш…</small>'}<button class="btn g" onclick=leave()>Меню</button>`)}
+function leave(){mode='';try{conn&&conn.close();peer&&peer.destroy()}catch(e){}conn=peer=null;menu()}
+
+function menu(){mode='';music(0);show(`<h1>PILLFALL</h1><small>Збери 4+ однакових у ряд і знищ усі віруси</small>
+<div class=row><button class="btn g" onclick=lv(-1)>−</button><span>Рівень <b id=lvl>${L}</b></span><button class="btn g" onclick=lv(1)>+</button></div>
+<button class="btn g" onclick=dif()>Складність: ${DN[D]}</button>
+<button class=btn onclick="begin(ns(),L,'solo')">Грати наодинці</button>
+<div class=row><button class="btn g" onclick=pl(-1)>−</button><span>Гравців: <b id=pn>${P}</b></span><button class="btn g" onclick=pl(1)>+</button><button class="btn w" onclick="begin(ns(),L,'bot',P)">Проти ШІ</button></div>
+<button class="btn g" onclick=host()>Створити онлайн-кімнату</button>
+<div class=row><input id=code maxlength=4 placeholder="КОД"><button class="btn g" onclick=join()>Увійти</button></div>
+<div class=row><button class="btn g w" onclick=recs()>🏆 Рекорди</button><button class="btn g w" onclick=snd()>${mute?'🔇 Звук вимкнено':'🔊 Звук'}</button></div>
+<small id=msg>Свайп ←→ рух, тап — поворот, свайп вниз — скинути. ПК: стрілки, Z/X, пробіл</small>`)}
+const lv=d=>{L=Math.max(1,Math.min(20,L+d));localStorage.pf=L;$('lvl').textContent=L},pl=d=>{P=Math.max(2,Math.min(4,P+d));$('pn').textContent=P};
+const dif=()=>{D=(D+1)%3;localStorage.pd=D;menu()},snd=()=>{mute=!mute;localStorage.pm=mute?1:0;menu()};
+function recs(){const r=JSON.parse(localStorage.pr||'[]');show(`<h1 style="font-size:24px;line-height:1.3">Рекорди</h1>${r.length?r.slice(0,8).map((x,i)=>`<div>${i+1}. <b>${x.s}</b> · рівень ${x.l} · ${x.d}</div>`).join(''):'<small>Поки порожньо. Зіграй наодинці</small>'}<button class="btn g" onclick=menu()>Назад</button>`)}
+
+// ---- онлайн 1×1 (WebRTC через PeerJS, код кімнати = ID хоста)
+const mkPeer=id=>new Peer(id,{host:'0.peerjs.com',port:443,secure:true,path:'/',config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}]}});
+const neterr=()=>{const m=$('msg');if(m)m.textContent='Немає зв’язку із сервером кімнат. Вимкни блокувальник реклами чи захист від стеження для цього сайту й відкрий гру через https (наприклад GitHub Pages)'};
+addEventListener('error',()=>{if(peer&&!conn)neterr()});
+const net=()=>typeof Peer!='undefined'||($('msg').textContent='Онлайн недоступний: немає з’єднання',0);
+function wire(){conn.on('data',onMsg);conn.on('close',()=>{if(mode=='vs'&&!ended){ended=1;fin('Суперник вийшов','Зв’язок розірвано','Меню',leave)}})}
+function host(){if(!net())return;isHost=1;const c=Math.random().toString(36).slice(2,6).toUpperCase();try{peer=mkPeer('pillfall-'+c)}catch(e){return neterr()}
+ peer.on('open',()=>show(`<h1 style="font-size:26px">Кімната</h1><div style="font-size:40px;letter-spacing:8px;font-family:Unbounded,sans-serif">${c}</div><small>Надішли код другові й чекай</small><button class="btn g" onclick=leave()>Скасувати</button>`));
+ peer.on('connection',k=>{conn=k;wire();k.on('open',startVs)});peer.on('error',e=>{alert('Помилка мережі: '+e.type);leave()})}
+function join(){if(!net())return;const c=$('code').value.trim().toUpperCase();if(c.length<4)return;isHost=0;try{peer=mkPeer()}catch(e){return neterr()}
+ peer.on('open',()=>{conn=peer.connect('pillfall-'+c,{reliable:true});wire();$('msg').textContent='Підключаємось…'});
+ peer.on('error',e=>{alert(e.type=='peer-unavailable'?'Кімнату не знайдено':'Помилка мережі: '+e.type);leave()})}
+function startVs(){const seed=ns();send({t:'go',seed,lvl:L,d:D});begin(seed,L,'vs')}
+function onMsg(m){if(m.t=='go'){D=m.d;begin(m.seed,m.lvl,'vs')}if(!bs[1]||mode!='vs')return;if(m.t=='g'){me.inc+=m.n;sfx('g')}if(m.t=='b')bs[1].d=m.d;
+ if(m.t=='w'&&!ended)done(0,'Суперник очистив пляшку першим');if(m.t=='l'&&!ended)done(1,'Суперник програв')}
+
+// ---- цикл і керування
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(t-last,100);last=t;if(!mode)return;
+ if(!ended){bs.forEach(b=>b.step(dt));if(mode=='vs'&&(sT+=dt)>150){sT=0;send({t:'b',d:me.ser()})}}
+ bs.forEach(b=>b.draw());$('sc').textContent=me.score;$('lv').textContent=L;$('vi').textContent=me.g.filter(c=>c&&c.v).length;$('n0').style.cssText=nxs(me.nx[0]);$('n1').style.cssText=nxs(me.nx[1])}
+const A=a=>mode&&!ended&&me.act(a);
+addEventListener('keydown',e=>{const m={ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r',ArrowUp:'o',w:'o',x:'o',z:'o',ArrowDown:'d',s:'d',' ':'h'}[e.key];if(m){e.preventDefault();A(m)}});
+const bx=$('boards');let sx=null,sy,cx;
+bx.onpointerdown=e=>{sx=cx=e.clientX;sy=e.clientY;bx.setPointerCapture(e.pointerId)};
+bx.onpointermove=e=>{if(sx==null)return;const st=$('me').clientWidth/W;while(e.clientX-cx>st){A('r');cx+=st}while(cx-e.clientX>st){A('l');cx-=st}};
+bx.onpointerup=e=>{if(sx==null)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.hypot(dx,dy)<12)A('o');else if(dy>60&&dy>Math.abs(dx)*1.5)A('h');sx=null};
+bx.onpointercancel=()=>sx=null;
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+requestAnimationFrame(frame);menu();
+</script></body></html>
