@@ -35,10 +35,11 @@ input{flex:1;min-width:0;padding:13px;border-radius:16px;border:1px solid var(--
 small{opacity:.7;font-size:12px;line-height:1.5}
 #pb,#em button{border-radius:16px;border:1px solid var(--b);background:var(--glass);color:var(--t);font-size:20px;cursor:pointer}#pb{width:44px;flex:none}
 #em{display:flex;gap:8px}#em[hidden]{display:none}#em button{padding:6px 12px}#nick{flex:none;text-transform:none}
-.pop{position:fixed;left:50%;top:38%;transform:translateX(-50%);font:800 28px 'Unbounded',sans-serif;color:#ffd23f;text-shadow:0 2px 14px #000;pointer-events:none;z-index:4;white-space:nowrap;animation:up 1.2s forwards}@keyframes up{to{transform:translate(-50%,-70px);opacity:0}}
+.pop{position:fixed;left:50%;top:38%;transform:translateX(-50%);font:800 22px 'Unbounded',sans-serif;color:#ffd23f;text-shadow:0 2px 14px #000;pointer-events:none;z-index:4;white-space:nowrap;animation:up 1.2s forwards}@keyframes up{to{transform:translate(-50%,-70px);opacity:0}}
 .t1 *{border-radius:0!important}
 body.t2{--t:#1d2340;--glass:rgba(255,255,255,.75);--b:rgba(30,40,90,.16);color:var(--t);background:linear-gradient(160deg,#fdfbff,#dbe6ff)}
 .t2 #ov{background:#dfe5ffd9}.t2 input{background:#fff}.t2 .card b{color:#a86b00}
+#map{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#map .btn{padding:8px 2px}#map small{display:block;color:#ffd23f;opacity:1}#map .btn:disabled{opacity:.35}
 </style></head><body>
 <div id="app">
  <div class="hud"><div>Рахунок<b id="sc">0</b></div><div>Рівень<b id="lv">1</b></div><div>Віруси<b id="vi">0</b></div><div>Далі<span id="nx"><i id="n0"></i><i id="n1"></i></span></div><button id="pb" onclick="pause()">⏸</button></div>
@@ -88,7 +89,7 @@ class B{
  res(){const g=this.g;
   if(this.mk.length){this.mk.forEach(i=>g[i]=null);this.mk=[];return}
   if(this.gravity())return;
-  const m=this.matches();
+  const m=this.matches();if(this.boss)hit(this,m);
   if(m.idx.length){m.idx.forEach(i=>{this.score+=g[i].v?100:10;g[i].x=1});this.mk=m.idx;this.gr+=m.n;if(this.k=='me'){boom(this,m.idx);sfx('c');navigator.vibrate&&navigator.vibrate(15)}return}
   if(this.gr>1&&this.out)this.out(this.gr-1);this.gr=0;
   if(!g.some(c=>c&&c.v))return bw(this);
@@ -105,8 +106,8 @@ class B{
  step(dt){if(!this.alive)return;
   if(this.st=='play'){this.f+=dt;if(this.f>this.fs){this.f=0;this.act('d')}if(this.k=='bot'&&this.st=='play'&&(this.bt+=dt)>BT[D]){this.bt=0;this.ai()}}
   else if(this.st=='res'){this.t+=dt;if(this.t>110){this.t=0;this.res()}}}
- draw(){const{ctx,s}=this;bg(ctx,this.cv.width,this.cv.height,s);const mad=this.g.some((c,i)=>i<W*5&&c&&!c.v);this.g.forEach((c,i)=>c&&cell(ctx,i%W,i/W|0,c.v?{...c,m:this.same(i,1,0)+this.same(i,-1,0)>1||this.same(i,0,1)+this.same(i,0,-1)>1?2:mad?1:0}:c,this.dir(i),s));
-  if(this.pill&&this.st=='play'){if(this.k=='me'){const q={...this.pill};while(this.ok({...q,y:q.y+1}))q.y++;ctx.globalAlpha=.25;cells(q).forEach(([x,y,c,d])=>cell(ctx,x,y,{c},d,s));ctx.globalAlpha=1}
+ draw(){const{ctx,s}=this;bg(ctx,this.cv.width,this.cv.height,s);const mad=this.g.some((c,i)=>i<W*5&&c&&!c.v);this.g.forEach((c,i)=>c&&!c.b&&cell(ctx,i%W,i/W|0,c.v?{...c,m:this.same(i,1,0)+this.same(i,-1,0)>1||this.same(i,0,1)+this.same(i,0,-1)>1?2:mad?1:0}:c,this.dir(i),s));this.boss&&bossDraw(this,ctx);
+  if(this.pill&&this.st=='play'){if(this.k=='me'){const q={...this.pill};while(this.ok({...q,y:q.y+1}))q.y++;ctx.globalAlpha=.3;ctx.lineWidth=1.5;cells(q).forEach(([x,y,c])=>{ctx.strokeStyle=COL[c];ctx.beginPath();ctx.roundRect(x*s+7,y*s+7,s-14,s-14,10);ctx.stroke()});ctx.globalAlpha=1}
    cells(this.pill).forEach(([x,y,c,d])=>cell(ctx,x,y,{c},d,s))}if(this.k=='me')fxDraw(ctx)}
  ser(){const a=this.g.map(c=>c?(c.v?3:0)+c.c:'.');if(this.pill&&this.st=='play')cells(this.pill).forEach(([x,y,c])=>a[y*W+x]=c);return a.join('')}
 }
@@ -157,7 +158,7 @@ function leave(){mode='';try{conn&&conn.close();peer&&peer.destroy()}catch(e){}c
 function menu(){mode='';music(0);show(`<h1>PILLFALL</h1><small>Збери 4+ однакових у ряд і знищ усі віруси</small>
 <div class=row><button class="btn g" onclick=lv(-1)>−</button><span>Рівень <b id=lvl>${L}</b></span><button class="btn g" onclick=lv(1)>+</button></div>
 <button class="btn g" onclick=dif()>Складність: ${DN[D]}</button>
-<button class=btn onclick="begin(ns(),L,'solo')">Грати наодинці</button>
+<button class=btn onclick=map()>🗺 Мапа рівнів</button>
 <div class=row><button class="btn g" onclick=pl(-1)>−</button><span>Гравців: <b id=pn>${P}</b></span><button class="btn g" onclick=pl(1)>+</button><button class="btn w" onclick="begin(ns(),L,'bot',P)">Проти ШІ</button></div>
 <button class="btn g" onclick=host()>Створити онлайн-кімнату</button>
 <div class=row><input id=code maxlength=4 placeholder="КОД"><button class="btn g" onclick=join()>Увійти</button></div>
@@ -223,6 +224,33 @@ bx.onpointerdown=e=>{sx=cx=e.clientX;sy=cy=e.clientY;t0=Date.now();pid0=me&&me.p
 bx.onpointermove=e=>{if(sx==null||!me||me.pid!=pid0)return;const st=$('me').clientWidth/W;while(e.clientX-cx>st){A('r');cx+=st}while(cx-e.clientX>st){A('l');cx-=st}
  if(Date.now()-t0>220&&e.clientY-sy>Math.abs(e.clientX-sx))while(e.clientY-cy>st*.7&&me.pid==pid0){A('d');cy+=st*.7}};
 bx.onpointerup=e=>{if(sx==null||!me||me.pid!=pid0){sx=null;return}const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.hypot(dx,dy)<12)A('o');else if(Date.now()-t0<=220&&dy>60&&dy>Math.abs(dx)*1.5)A('h');sx=null};
+// ---- боси, мапа, досягнення, навчання
+let vc=0;
+const ACH={win:'Перша перемога',combo:'Комбо ×3',star:'Три зірки',boss:'Переможець боса',l10:'10 рівень пройдено',pts:'5000 очок за гру',ai:'Переміг складний ШІ'};
+const load=(k,d)=>JSON.parse(localStorage[k]||d);
+function unlock(id){const a=load('ach','[]');if(a.includes(id))return;a.push(id);localStorage.ach=JSON.stringify(a);setTimeout(()=>pop('🏆 '+ACH[id]),700)}
+function addBoss(b,lvl){const g=b.g;for(let i=0;i<W*H;i++){const x=i%W,y=i/W|0;if(y==10||y==11||(x==3||x==4)&&y>=8&&y<=13)g[i]=null}
+ const i=10*W+3,c=Math.random()*3|0;[i,i+1,i+W,i+W+1].forEach(j=>g[j]={c,v:1,b:1});b.boss={i,hp:2+lvl/5};pop('👾 БОС!')}
+function hit(b,m){const g=b.g,isB=i=>g[i].b;if(!m.idx.some(isB))return;const i=b.boss.i,ids=[i,i+1,i+W,i+W+1];
+ if(--b.boss.hp>0){m.idx=m.idx.filter(j=>!isB(j));ids.forEach(j=>g[j].c=(g[j].c+1)%3);pop('Бос: ще '+b.boss.hp)}else{m.idx=[...new Set([...m.idx,...ids])];unlock('boss')}}
+function bossDraw(b,ctx){const c=b.g[b.boss.i];if(!c||!c.b)return;cell(ctx,1.5,5,{c:c.c,v:1,x:c.x,m:b.boss.hp<2?2:1},0,80);
+ ctx.fillStyle='#ff4d6d';const w=76/b.boss.hp;for(let k=0;k<b.boss.hp;k++)ctx.fillRect(122+k*w,390,w-3,6)}
+const boom1=boom;boom=function(b,idx){boom1(b,idx);if(b.gr>=3)unlock('combo')};
+const begin2=begin;begin=function(seed,lvl,m,np){begin2(seed,lvl,m,np);if(m=='solo'&&lvl%5==0)addBoss(me,lvl);vc=me.g.filter(c=>c&&c.v).length};
+const done0=done;done=function(w,sub){const solo=mode=='solo',lvl=L;let n=0;if(solo&&w){n=me.pid<=vc*1.8+4?3:me.pid<=vc*2.8+6?2:1;const st=load('stars','{}');st[lvl]=Math.max(n,st[lvl]||0);localStorage.stars=JSON.stringify(st)}
+ done0(w,sub);if(me.score>=5000)unlock('pts');if(w&&solo){unlock('win');if(n==3)unlock('star');if(lvl>=10)unlock('l10')}if(w&&mode=='bot'&&D==2)unlock('ai');
+ if(n)$('ov').firstChild.querySelector('h1').insertAdjacentHTML('afterend',`<div style="font-size:36px;color:#ffd23f">${'★'.repeat(n)+'☆'.repeat(3-n)}</div>`)};
+function map(){const st=load('stars','{}'),max=Math.max(0,...Object.keys(st).map(Number))+1;
+ show(`<h1 style="font-size:22px">Мапа рівнів</h1><div id=map>${[...Array(20)].map((_,i)=>{const n=i+1,s=st[n]||0,lock=n>max;return `<button class="btn g" ${lock?'disabled':''} onclick="begin(ns(),${n},'solo')">${lock?'🔒':n%5?n:'👾'+n}<small>${'★'.repeat(s)+'☆'.repeat(3-s)}</small></button>`}).join('')}</div><small>Менше таблеток — більше зірок. 👾 — бос</small><button class="btn g" onclick=menu()>Назад</button>`)}
+function achs(){const a=load('ach','[]');show(`<h1 style="font-size:22px">Досягнення</h1>${Object.entries(ACH).map(([k,v])=>`<div style="opacity:${a.includes(k)?1:.4}">${a.includes(k)?'🏆':'🔒'} ${v}</div>`).join('')}<button class="btn g" onclick=menu()>Назад</button>`)}
+const TUT=[['Віруси','Вони сидять у пляшці. Твоя мета — прибрати всіх.',[[0,1,0],[1,1,0],[2,1,0]]],
+ ['4 в ряд','Постав таблетки так, щоб 4 клітинки одного кольору стали в ряд по горизонталі чи вертикалі.',[[0,1,0],[0,1,0],[0,0,1],[0,0,2]]],
+ ['Керування','Телефон: тягни вбік, тап — поворот, повільно вниз — швидше, різко вниз — скинути.<br>ПК: стрілки, пробіл, Esc — пауза.',[[1,0,1],[2,0,2]]],
+ ['Боси й зірки','Кожен 5-й рівень — бос. Вразь його кілька разів, після удару він змінює колір. Менше таблеток — більше зірок.',null]];
+function tutorial(k){localStorage.tut=1;const[t,txt,pic]=TUT[k],end=k==TUT.length-1;
+ show(`<h1 style="font-size:22px">${t}</h1><canvas id=tc width=200 height=80 style="align-self:center;width:200px"></canvas><div>${txt}</div><button class=btn onclick=${end?'map()':`tutorial(${k+1})`}>${end?'Грати':'Далі'}</button><button class="btn g" onclick=menu()>Пропустити</button>`);
+ const c=$('tc').getContext('2d');bg(c,200,80,40);if(pic)pic.forEach(([col,v,d],j)=>cell(c,(5-pic.length)/2+j,.5,{c:col,v},d));else cell(c,.75,0,{c:0,v:1,m:1},0,80)}
+const menu1=menu;menu=function(){menu1();$('ov').firstChild.insertAdjacentHTML('beforeend','<div class=row><button class="btn g w" onclick=achs()>🎖 Досягнення</button><button class="btn g w" onclick=tutorial(0)>❓ Навчання</button></div>')};
 skin();requestAnimationFrame(frame);menu();
-const room=new URLSearchParams(location.search).get('room');if(room){$('code').value=room;history.replaceState(null,'',location.pathname);join()}
+const room=new URLSearchParams(location.search).get('room');if(room){$('code').value=room;history.replaceState(null,'',location.pathname);join()}else if(!localStorage.tut)tutorial(0);
 </script></body></html>
